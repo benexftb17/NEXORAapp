@@ -1,0 +1,514 @@
+// @ts-nocheck
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+
+import {
+  getAuth,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  inMemoryPersistence,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+  updateProfile
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  getDoc
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+import {
+  getDatabase,
+  ref,
+  push,
+  query,
+  limitToLast,
+  onValue,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyASpdCy4DU9aOme0yBGWdBwmaSnKDafzgw",
+  authDomain: "nexora-app-84359.firebaseapp.com",
+  databaseURL: "https://nexora-app-84359-default-rtdb.firebaseio.com",
+  projectId: "nexora-app-84359",
+  storageBucket: "nexora-app-84359.firebasestorage.app",
+  messagingSenderId: "699721688",
+  appId: "1:699721688:web:0a99ad90eb1ade5615b4ad"
+};
+
+const app = initializeApp(firebaseConfig);
+const firestoreDb = getFirestore(app);
+const rtdb = getDatabase(app);
+const auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
+
+const persistenceReady = (async () => {
+  for (const mode of [browserLocalPersistence, browserSessionPersistence, inMemoryPersistence]) {
+    try {
+      await setPersistence(auth, mode);
+      return;
+    } catch (e) {}
+  }
+})();
+
+const DEFAULT_AVATAR =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#8b5cf6"/>
+          <stop offset="100%" stop-color="#3b82f6"/>
+        </linearGradient>
+      </defs>
+      <rect width="120" height="120" rx="60" fill="url(#g)"/>
+      <circle cx="60" cy="45" r="20" fill="#ffffff" fill-opacity="0.92"/>
+      <path d="M24 102c4-19 19-30 36-30s32 11 36 30" fill="#ffffff" fill-opacity="0.92"/>
+    </svg>`
+  );
+
+const authScreen = document.getElementById("authScreen");
+const loginForm = document.getElementById("loginForm");
+const registerForm = document.getElementById("registerForm");
+const tabLogin = document.getElementById("tabLogin");
+const tabRegister = document.getElementById("tabRegister");
+const googleButton = document.getElementById("googleLogin");
+const authMessage = document.getElementById("authMessage");
+
+const headerGreeting = document.getElementById("headerGreeting");
+const headerAvatar = document.getElementById("headerAvatar");
+const profilePreview = document.getElementById("profilePreview");
+const profilePhotoInput = document.getElementById("profilePhoto");
+const profileDisplayName = document.getElementById("profileDisplayName");
+const profileDisplayEmail = document.getElementById("profileDisplayEmail");
+const profileNameInput = document.getElementById("profileNameInput");
+const profileGenderSelect = document.getElementById("profileGenderSelect");
+const profileLevelSelect = document.getElementById("profileLevelSelect");
+const profileYearSelect = document.getElementById("profileYearSelect");
+const profileBranchSelect = document.getElementById("profileBranchSelect");
+const profileBranchGroup = document.getElementById("profileBranchGroup");
+const saveProfileBtn = document.getElementById("saveProfileBtn");
+const profileMessage = document.getElementById("profileMessage");
+const profileLogoutBtn = document.getElementById("profileLogoutBtn");
+
+let selectedPhotoDataURL = null;
+let pendingRegisterData = null;
+
+if (headerAvatar && !headerAvatar.src) headerAvatar.src = DEFAULT_AVATAR;
+if (profilePreview && !profilePreview.src) profilePreview.src = DEFAULT_AVATAR;
+
+const levelYearsMap = {
+  "التعليم الابتدائي": [
+    "السنة الأولى ابتدائي", "السنة الثانية ابتدائي", "السنة الثالثة ابتدائي",
+    "السنة الرابعة ابتدائي", "السنة الخامسة ابتدائي"
+  ],
+  "التعليم المتوسط": [
+    "السنة الأولى متوسط", "السنة الثانية متوسط", "السنة الثالثة متوسط", "السنة الرابعة متوسط"
+  ],
+  "التعليم الثانوي": [
+    "السنة الأولى ثانوي", "السنة الثانية ثانوي", "السنة الثالثة ثانوي"
+  ],
+  "شهادة التعليم المتوسط": ["مراجعة شهادة التعليم المتوسط"],
+  "البكالوريا": ["مراجعة البكالوريا"]
+};
+
+window.handleRegisterLevelChange = function () {
+  const levelEl = document.getElementById("registerLevel");
+  const yearEl = document.getElementById("registerYear");
+  const branchWrap = document.getElementById("registerBranchWrapper");
+  if (!levelEl || !yearEl) return;
+
+  const lvl = levelEl.value;
+  const years = levelYearsMap[lvl] || [];
+  yearEl.innerHTML = years.map((y) => `<option value="${y}">${y}</option>`).join("");
+
+  if (branchWrap) {
+    branchWrap.style.display = (lvl === "التعليم الثانوي" || lvl === "البكالوريا") ? "block" : "none";
+  }
+};
+
+window.handleRegisterYearChange = function () {
+  const levelEl = document.getElementById("registerLevel");
+  const branchWrap = document.getElementById("registerBranchWrapper");
+  if (!levelEl || !branchWrap) return;
+  const lvl = levelEl.value;
+  branchWrap.style.display = (lvl === "التعليم الثانوي" || lvl === "البكالوريا") ? "block" : "none";
+};
+
+window.handleProfileLevelChange = function (selectedYear = "") {
+  if (!profileLevelSelect || !profileYearSelect) return;
+  const lvl = profileLevelSelect.value;
+  const years = levelYearsMap[lvl] || [];
+  profileYearSelect.innerHTML = years
+    .map((y) => `<option value="${y}" ${y === selectedYear ? "selected" : ""}>${y}</option>`)
+    .join("");
+
+  if (profileBranchGroup) {
+    profileBranchGroup.style.display = (lvl === "التعليم الثانوي" || lvl === "البكالوريا") ? "block" : "none";
+  }
+};
+
+window.handleProfileYearChange = function () {
+  if (!profileLevelSelect || !profileBranchGroup) return;
+  const lvl = profileLevelSelect.value;
+  profileBranchGroup.style.display = (lvl === "التعليم الثانوي" || lvl === "البكالوريا") ? "block" : "none";
+};
+
+function showMessage(text) {
+  if (authMessage) authMessage.textContent = text;
+}
+
+function enterAppScreen(user, customData = {}) {
+  syncUserUI(user, customData);
+  if (authScreen) {
+    authScreen.style.display = "none";
+    authScreen.hidden = true;
+  }
+  showMessage("");
+}
+
+function showLoginScreen() {
+  selectedPhotoDataURL = null;
+  if (authScreen) {
+    authScreen.hidden = false;
+    authScreen.style.display = "flex";
+  }
+  if (typeof window.showAuthForm === "function") {
+    window.showAuthForm("login");
+  }
+}
+
+function errorText(error) {
+  const code = error && error.code ? error.code : "";
+  const errors = {
+    "auth/email-already-in-use": "هذا البريد مسجل من قبل.",
+    "auth/invalid-email": "البريد الإلكتروني غير صحيح.",
+    "auth/weak-password": "كلمة المرور ضعيفة، استعمل 6 أحرف على الأقل.",
+    "auth/invalid-credential": "البريد أو كلمة المرور غير صحيحة.",
+    "auth/user-not-found": "لا يوجد حساب بهذا البريد الإلكتروني.",
+    "auth/wrong-password": "كلمة المرور غير صحيحة.",
+    "auth/too-many-requests": "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة.",
+    "auth/popup-closed-by-user": "أغلقت نافذة Google قبل إكمال الدخول.",
+    "auth/network-request-failed": "تحقق من اتصال الإنترنت."
+  };
+  return errors[code] || `حدث خطأ (${code || "غير معروف"})، حاول مرة أخرى.`;
+}
+
+window.showAuthForm = function (type) {
+  const isLogin = type === "login";
+  if (loginForm) loginForm.style.display = isLogin ? "block" : "none";
+  if (registerForm) registerForm.style.display = isLogin ? "none" : "block";
+  if (tabLogin) tabLogin.classList.toggle("active", isLogin);
+  if (tabRegister) tabRegister.classList.toggle("active", !isLogin);
+  showMessage("");
+};
+
+if (loginForm) {
+  loginForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    showMessage("جارٍ تسجيل الدخول...");
+    try {
+      await persistenceReady;
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const credential = await signInWithEmailAndPassword(auth, email, password);
+      showMessage("تم تسجيل الدخول بنجاح");
+      enterAppScreen(credential.user);
+    } catch (error) {
+      showMessage(errorText(error));
+    }
+  });
+}
+
+if (registerForm) {
+  registerForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    showMessage("جارٍ إنشاء حسابك...");
+    try {
+      await persistenceReady;
+      const name = document.getElementById("registerName").value.trim() || "طالب NEXORA";
+      const genderInput = document.querySelector('input[name="registerGender"]:checked');
+      const gender = genderInput ? genderInput.value : "ذكر";
+      const level = document.getElementById("registerLevel").value || "التعليم المتوسط";
+      const year = document.getElementById("registerYear").value || "السنة الرابعة متوسط";
+      const branchEl = document.getElementById("registerBranch");
+      const branch = (level === "التعليم الثانوي" || level === "البكالوريا") && branchEl ? branchEl.value : "";
+      const email = document.getElementById("registerEmail").value.trim();
+      const password = document.getElementById("registerPassword").value;
+
+      pendingRegisterData = { name, gender, level, year, branch };
+      const result = await createUserWithEmailAndPassword(auth, email, password);
+
+      showMessage("تم إنشاء حسابك بنجاح");
+      enterAppScreen(result.user, pendingRegisterData);
+
+      updateProfile(result.user, { displayName: name }).catch(() => {});
+      setDoc(
+        doc(firestoreDb, "users", result.user.uid),
+        {
+          name,
+          gender,
+          level,
+          year,
+          branch,
+          email: result.user.email || email,
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      ).catch(() => {});
+    } catch (error) {
+      pendingRegisterData = null;
+      showMessage(errorText(error));
+    }
+  });
+}
+
+if (googleButton) {
+  googleButton.addEventListener("click", async function () {
+    showMessage("جارٍ فتح حساب Google...");
+    try {
+      await persistenceReady;
+      const result = await signInWithPopup(auth, googleProvider);
+      enterAppScreen(result.user);
+    } catch (error) {
+      showMessage(errorText(error));
+    }
+  });
+}
+
+function syncUserUI(user, dbData = {}) {
+  const safeUser = user || {};
+  const name = dbData.name || safeUser.displayName || "طالب NEXORA";
+  const email = safeUser.email || "student@nexora.dz";
+  const photo =
+    (dbData.photoURL && dbData.photoURL.trim()) ||
+    (safeUser.photoURL && safeUser.photoURL.trim()) ||
+    DEFAULT_AVATAR;
+  const gender = dbData.gender || "ذكر";
+  const level = dbData.level || "التعليم المتوسط";
+  const year = dbData.year || "السنة الرابعة متوسط";
+  const branch = dbData.branch || "";
+  const firstName = name.split(" ")[0] || "طالب";
+
+  const welcomeWord = gender === "أنثى" ? "أهلاً بكِ يا" : "أهلاً بك يا";
+  if (headerGreeting) headerGreeting.textContent = `${welcomeWord} ${firstName}`;
+  if (headerAvatar) headerAvatar.src = photo;
+  if (profilePreview) profilePreview.src = photo;
+  if (profileDisplayName) profileDisplayName.textContent = name;
+  if (profileDisplayEmail) profileDisplayEmail.textContent = email;
+  if (profileNameInput) profileNameInput.value = name;
+
+  if (profileGenderSelect) profileGenderSelect.value = gender;
+  if (profileLevelSelect) {
+    profileLevelSelect.value = level;
+    window.handleProfileLevelChange(year);
+  }
+  if (profileBranchSelect && branch) profileBranchSelect.value = branch;
+
+  const badgeGender = document.getElementById("badgeGender");
+  const badgeYear = document.getElementById("badgeYear");
+  const studentLevelBadge = document.getElementById("studentLevelBadge");
+  if (badgeGender) badgeGender.textContent = gender;
+  if (badgeYear) badgeYear.textContent = branch ? `${year} • ${branch}` : year;
+  if (studentLevelBadge) studentLevelBadge.textContent = branch ? `${year} - ${branch}` : year;
+
+  try {
+    localStorage.setItem(
+      "nexora_chat_room_v2",
+      JSON.stringify({
+        year: year.includes("الرابعة متوسط") ? "السنة الرابعة متوسط (BEM)" : year,
+        branch: branch || "عام / جميع الشعب"
+      })
+    );
+  } catch (e) {}
+}
+
+onAuthStateChanged(auth, async function (user) {
+  if (user) {
+    const initialData = pendingRegisterData || {
+      name: user.displayName || "طالب NEXORA"
+    };
+    pendingRegisterData = null;
+
+    enterAppScreen(user, initialData);
+
+    try {
+      const profileRef = doc(firestoreDb, "users", user.uid);
+      const profileSnap = await getDoc(profileRef);
+      let userData = profileSnap.exists() ? (profileSnap.data() || {}) : {};
+      const merged = {
+        name: userData.name || initialData.name || "طالب NEXORA",
+        gender: userData.gender || initialData.gender || "ذكر",
+        level: userData.level || initialData.level || "التعليم المتوسط",
+        year: userData.year || initialData.year || "السنة الرابعة متوسط",
+        branch: userData.branch || initialData.branch || "",
+        photoURL: userData.photoURL || user.photoURL || ""
+      };
+
+      await setDoc(
+        profileRef,
+        {
+          ...merged,
+          email: user.email || "",
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
+
+      syncUserUI(user, merged);
+    } catch (error) {
+      console.error("ملاحظة مزامنة البيانات:", error);
+    }
+  } else {
+    showLoginScreen();
+  }
+});
+
+if (profilePhotoInput) {
+  profilePhotoInput.addEventListener("change", function () {
+    const file = this.files && this.files[0];
+    if (!file) return;
+    if (!file.type || !file.type.startsWith("image/")) {
+      if (profileMessage) profileMessage.textContent = "اختر ملف صورة صحيح.";
+      this.value = "";
+      return;
+    }
+    if (file.size > 600 * 1024) {
+      if (profileMessage) profileMessage.textContent = "حجم الصورة يجب ألا يتجاوز 600 كيلوبايت.";
+      this.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      selectedPhotoDataURL = e.target && e.target.result ? e.target.result : null;
+      if (profilePreview && selectedPhotoDataURL) profilePreview.src = selectedPhotoDataURL;
+      if (headerAvatar && selectedPhotoDataURL) headerAvatar.src = selectedPhotoDataURL;
+      if (profileMessage) profileMessage.textContent = "اضغط على حفظ التعديلات لتثبيت الصورة.";
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+if (saveProfileBtn) {
+  saveProfileBtn.addEventListener("click", async function () {
+    const user = auth.currentUser;
+    if (!user) return;
+    const newName = profileNameInput ? profileNameInput.value.trim() : "";
+    if (!newName) {
+      if (profileMessage) profileMessage.textContent = "اكتب اسمك الكامل أولاً.";
+      return;
+    }
+
+    const gender = profileGenderSelect ? profileGenderSelect.value : "ذكر";
+    const level = profileLevelSelect ? profileLevelSelect.value : "التعليم المتوسط";
+    const year = profileYearSelect ? profileYearSelect.value : "السنة الرابعة متوسط";
+    const branch = (level === "التعليم الثانوي" || level === "البكالوريا") && profileBranchSelect
+      ? profileBranchSelect.value
+      : "";
+
+    if (profileMessage) profileMessage.textContent = "جارٍ حفظ التعديلات...";
+    try {
+      const profileRef = doc(firestoreDb, "users", user.uid);
+      let existingData = {};
+      try {
+        const profileSnap = await getDoc(profileRef);
+        existingData = profileSnap.exists() ? (profileSnap.data() || {}) : {};
+      } catch (readErr) {}
+
+      const finalPhoto = selectedPhotoDataURL || existingData.photoURL || user.photoURL || "";
+
+      const updatedPayload = {
+        name: newName,
+        gender,
+        level,
+        year,
+        branch,
+        email: user.email || "",
+        photoURL: finalPhoto,
+        updatedAt: new Date().toISOString()
+      };
+
+      await setDoc(profileRef, updatedPayload, { merge: true });
+
+      updateProfile(user, {
+        displayName: newName,
+        ...(finalPhoto && !finalPhoto.startsWith("data:") ? { photoURL: finalPhoto } : {})
+      }).catch(() => {});
+
+      selectedPhotoDataURL = null;
+      if (profilePhotoInput) profilePhotoInput.value = "";
+      syncUserUI(user, { ...updatedPayload, photoURL: finalPhoto || DEFAULT_AVATAR });
+      if (profileMessage) profileMessage.textContent = "تم حفظ التعديلات بنجاح";
+    } catch (error) {
+      if (profileMessage) profileMessage.textContent = "تعذر الحفظ، حاول مرة أخرى.";
+    }
+  });
+}
+
+if (profileLogoutBtn) {
+  profileLogoutBtn.addEventListener("click", async function () {
+    try {
+      await signOut(auth);
+      showLoginScreen();
+      if (typeof window.switchTab === "function") window.switchTab("home");
+    } catch (error) {
+      console.error("خطأ تسجيل الخروج:", error);
+    }
+  });
+}
+
+window.nexoraListenRoomMessages = function (roomId, onUpdate) {
+  if (!rtdb || !roomId || typeof onUpdate !== "function") return () => {};
+  const roomRef = query(ref(rtdb, `study_rooms/${roomId}/messages`), limitToLast(60));
+
+  return onValue(roomRef, (snapshot) => {
+    const data = snapshot.val();
+    if (!data || typeof data !== "object") {
+      onUpdate([]);
+      return;
+    }
+
+    const items = Object.entries(data).map(([id, msg]) => ({
+      id,
+      senderName: (msg && msg.senderName) || "طالب NEXORA",
+      text: (msg && msg.text) || "",
+      timeLabel: (msg && msg.timeLabel) || ""
+    }));
+
+    onUpdate(items);
+  });
+};
+
+window.nexoraSendRoomMessage = async function (roomId, messageObj) {
+  if (!rtdb || !roomId || !messageObj || typeof messageObj !== "object") return;
+  const cleanText = String(messageObj.text || "").trim();
+  if (!cleanText) return;
+
+  const roomRef = ref(rtdb, `study_rooms/${roomId}/messages`);
+
+  await push(roomRef, {
+    senderName: String(messageObj.senderName || "طالب NEXORA").trim() || "طالب NEXORA",
+    text: cleanText,
+    year: String(messageObj.year || ""),
+    branch: String(messageObj.branch || ""),
+    timeLabel: String(messageObj.timeLabel || ""),
+    createdAt: serverTimestamp()
+  });
+};
+
+window.NEXORAAuth = {
+  auth,
+  firestoreDb,
+  rtdb,
+  logout() {
+    return signOut(auth);
+  }
+};
