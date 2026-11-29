@@ -29,24 +29,23 @@ function buildOrderedPdfLessons(folderPath, fileNames = []) {
     .sort((a, b) => (a.order !== b.order ? a.order - b.order : a.idx - b.idx))
     .map(({ title, file }) => ({ title, file }));
 }
+
 const pdfLessons4AM_T1 = {
-  "الرياضيات": buildOrderedPdfLessons(".", [
-    "01_قواسم_عدد_طبيعي.pdf",
-    "02_القاسم_المشترك_الأكبر_PGCD.pdf",
-    "03_العددان_الأوليان_فيما_بينهما.pdf",
-    "04_الكسور_غير_القابلة_للاختزال.pdf",
-    "05_العمليات_على_الأعداد_الناطقة.pdf",
-    "06_الجذر_التربيعي_ومعادلات_x2_a.pdf",
+  "الرياضيات": buildOrderedPdfLessons("./Lessons_4am_t1_math", [
+    "02_القاسم_المشترك الأكبر_PGCD.pdf",
+    "03_العددان_الأوليان_فيما بينهما.pdf",
+    "04_الكسور غير القابلة للاختزال.pdf",
+    "05_العمليات_على_الأعداد الناطقة.pdf",
+    "06_الجذر التربيعي_ومعادلات_.x2_a.pdf",
     "07_قواعد_الحساب_على_الجذور.pdf",
-    "08_تبسيط_العبارات_الجذرية.pdf",
+    "08_تبسيط_العبارات الجذرية.pdf",
     "09_تنطيق_المقام.pdf",
-    "10_خاصية_طالس_المباشرة_والعكسية.pdf",
-    "11_تقسيم_قطعة_مستقيم.pdf",
-    "12_النسب_المثلثية_في_مثلث_قائم.pdf",
+    "10_خاصية_طالس_المباشرة_والعكسي.pdf",
+    "11_تقسیم_قطعة مستقيم.pdf",
+    "12_النسب المثلثية_في_مثلث_قائم.pdf",
     "13_الحساب_الحرفي.pdf"
   ])
 };
-
 
 function escapeHtml(value = "") {
   return String(value)
@@ -672,11 +671,31 @@ function updateHomeStats() {
   if (subjectsEl) subjectsEl.textContent = String(activeSubjects);
 }
 
+const THEME_META_COLORS = {
+  midnight: "#0b0e1a",
+  ocean: "#06131f",
+  emerald: "#071612",
+  pink: "#f7c2d6",
+  light: "#f1f5f9"
+};
+
 window.setAppTheme = function (themeName) {
-  document.documentElement.setAttribute("data-theme", themeName);
-  localStorage.setItem("nexora_theme", themeName);
+  const validThemes = ["midnight", "ocean", "emerald", "pink", "light"];
+  const selectedTheme = validThemes.includes(themeName) ? themeName : "midnight";
+
+  document.documentElement.setAttribute("data-theme", selectedTheme);
+  if (document.body) {
+    document.body.setAttribute("data-theme", selectedTheme);
+  }
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", THEME_META_COLORS[selectedTheme] || "#0b0e1a");
+  }
+
+  localStorage.setItem("nexora_theme", selectedTheme);
   document.querySelectorAll(".theme-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.setTheme === themeName);
+    btn.classList.toggle("active", btn.dataset.setTheme === selectedTheme);
   });
 };
 
