@@ -38,6 +38,50 @@
   --orb-3: #2563eb;
 }
 
+[data-theme="pink"] {
+  --bg-main: #f7c2d6;
+  --bg-header: rgba(255, 240, 246, 0.82);
+  --bg-card: rgba(255, 245, 249, 0.72);
+  --bg-input: rgba(255, 255, 255, 0.78);
+  --border-glass: rgba(219, 90, 139, 0.24);
+  --text-main: #461d2f;
+  --text-muted: #7c435b;
+  --accent-primary: #db5a8b;
+  --accent-secondary: #be4372;
+  --orb-1: #f49ac0;
+  --orb-2: #fbcfe8;
+  --orb-3: #e879a8;
+}
+
+body[data-theme="pink"] {
+  background-color: var(--bg-main);
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(224, 142, 174, 0.34) 0 18px, transparent 19px),
+    radial-gradient(circle at 72% 30%, rgba(224, 142, 174, 0.28) 0 14px, transparent 15px),
+    radial-gradient(circle at 42% 72%, rgba(224, 142, 174, 0.32) 0 22px, transparent 23px),
+    radial-gradient(circle at 84% 82%, rgba(224, 142, 174, 0.25) 0 12px, transparent 13px);
+  background-size: 180px 180px;
+}
+
+[data-theme="pink"] .nexora-select option,
+[data-theme="pink"] .chat-select option {
+  background: #fff0f6;
+  color: #461d2f;
+}
+
+[data-theme="pink"] .glass-chat-btn {
+  background: linear-gradient(135deg, rgba(219, 90, 139, 0.22), rgba(190, 67, 114, 0.16));
+  border-color: rgba(219, 90, 139, 0.45);
+}
+
+[data-theme="pink"] .calc-screen {
+  color: #461d2f;
+}
+
+[data-theme="pink"] .calc-display {
+  background: rgba(255, 255, 255, 0.65);
+}
+
 [data-theme="light"] {
   --bg-main: #f1f5f9;
   --bg-header: rgba(255, 255, 255, 0.86);
